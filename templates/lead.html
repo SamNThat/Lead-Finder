@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, score, status, outcome %}
+{% block title %}{{ lead.name or lead.domain }} · Lead finder{% endblock %}
+{% block content %}
+{% set d = lead.details %}
+<div class="pagehead">
+  <div>
+    <p class="small"><a href="{{ url_for('leads') }}">&larr; All leads</a></p>
+    <h1 style="margin-top:6px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">{{ lead.name or lead.domain }} {% if lead.score is not none %}<span class="score big {{ 'hi' if lead.score >= 70 else ('mid' if lead.score >= 50 else 'lo') }}">{{ lead.score }}</span>{% endif %} {{ status(lead.status) }}</h1>
+    {% if d.analysis %}<p class="sub">{{ d.analysis.what_they_do }}</p>{% endif %}
+  </div>
+</div>
+
+{% if blockers %}<div class="banner warn"><div><b>Cannot email this company</b><ul style="margin:6px 0 0;padding-left:18px">{% for b in blockers %}<li>{{ b }}</li>{% endfor %}</ul></div></div>{% endif %}
+
+<div class="grid g3" style="align-items:start">
+  <div>
+    {% if d.analysis and d.analysis.idea %}
+    <div class="card"><h2>Idea to pitch</h2><p style="margin-top:8px;font-size:15px">{{ d.analysis.idea }}</p>
+      <p class="hint">Closest project from your profile: {{ d.analysis.closest_project }}</p></div>
+    {% endif %}
+
+    {% if d.parts %}
+    <div class="card"><div class="cardhead"><h2>Where the score comes from</h2><span class="muted">out of 100</span></div>
+      <div style="display:grid;gap:14px">
+      {% for p in d.parts %}
+        <div>
+          <div class="bar" style="grid-template-columns:1fr auto"><span>{{ p.label }}</span><span class="c num" style="min-width:0"><b>{{ p.points }}</b>{% if p.max %}<span class="muted"> / {{ p.max }}</span>{% endif %}</span></div>
+          {% if p.max %}<div class="meter" style="margin-top:6px"><i style="width:{{ [100, (100 * p.points / p.max) if p.points > 0 else 0]|min }}%"></i></div>{% endif %}
+          {% if p.why %}<div class="hint">{{ p.why }}</div>{% endif %}
+        </div>
+      {% endfor %}
+      </div>
+    </div>
+    {% for title, items, key in [('Software they seem to lack', d.analysis.signals, 'problem'), ('AI automation ideas', d.analysis.ai_opportunities, 'automation')] %}
+      {% if items %}<div class="card"><h2>{{ title }}</h2>
+        <ul class="plain" style="margin-top:12px">{% for i in items %}<li>{{ i[key] }}<div class="quote">Their site says: {{ i.quote }}</div></li>{% endfor %}</ul></div>{% endif %}
+    {% endfor %}
+    {% endif %}
+
+    {% if history %}
+    <div class="card"><h2>Emails sent</h2>
+      <div style="display:grid;gap:14px;margin-top:12px">
+      {% for h in history %}
+        <details><summary><b style="color:var(--text)">{{ h.subject }}</b> <span class="muted small">· {{ h.at[:10] }}{{ ' · follow-up' if h.kind == 'followup' }}</span></summary>
+          <pre class="sig" style="color:var(--muted)">{{ h.body }}</pre></details>
+      {% endfor %}
+      </div>
+      <div style="margin-top:12px">{{ outcome(history[-1].outcome) }}</div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div>
+    <div class="card"><h2 style="margin-bottom:14px">Details</h2>
+      <dl class="kv">
+        <dt>Website</dt><dd><a href="{{ lead.website }}" target="_blank" rel="noopener noreferrer">{{ lead.domain }}</a></dd>
+        <dt>Email</dt><dd>{{ lead.email or 'None found' }}{% if lead.email_kind %}<span class="muted small"> · {{ lead.email_kind }}</span>{% endif %}</dd>
+        {% if d.company %}<dt>Registered</dt><dd><a href="https://find-and-update.company-information.service.gov.uk/company/{{ d.company.number }}" target="_blank" rel="noopener noreferrer">{{ d.company.legal_name }}</a><div class="muted small">{{ d.company.number }} · {{ d.company.status }}</div></dd>{% endif %}
+        <dt>Found by</dt><dd>{{ lead.source or 'Added by hand' }}</dd>
+      </dl>
+      <div class="actions" style="margin-top:18px">
+        {% if d.analysis and not blockers and lead.status not in ('drafted','followup') and lead.status in ('researched','blocked','skipped','error') %}
+        <form method="post" action="/leads/{{ lead.id }}/draft"><input type="hidden" name="token" value="{{ token }}"><button>Write a draft</button></form>{% endif %}
+        <form method="post" action="/leads/{{ lead.id }}/similar"><input type="hidden" name="token" value="{{ token }}"><button class="quiet">{{ icon('search') }}Find more like this</button></form>
+      </div>
+    </div>
+
+    <div class="card"><h2>Notes</h2>
+      <form method="post" action="/leads/{{ lead.id }}/notes" style="margin-top:10px">
+        <input type="hidden" name="token" value="{{ token }}">
+        <textarea name="notes" rows="4" placeholder="Anything worth remembering: who you spoke to, what they asked for" data-grow>{{ lead.notes or '' }}</textarea>
+        <div class="actions" style="margin-top:10px"><button class="quiet small">Save notes</button></div>
+      </form>
+    </div>
+
+    <div class="card"><h2>Check or skip</h2>
+      <form method="post" action="/leads/{{ lead.id }}/research" style="margin-top:10px">
+        <input type="hidden" name="token" value="{{ token }}">
+        <label for="cn" style="margin-top:0">Company number</label>
+        <input type="text" id="cn" name="company_number" placeholder="Only if you have checked it is theirs">
+        <div class="actions"><button class="quiet small">{{ icon('refresh') }}Check again</button></div>
+      </form>
+      <div class="actions" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
+        <form method="post" action="/leads/{{ lead.id }}/skip"><input type="hidden" name="token" value="{{ token }}"><button class="quiet small">Skip</button></form>
+        <form method="post" action="/leads/{{ lead.id }}/never" data-confirm="Never contact {{ lead.name or lead.domain }} again?"><input type="hidden" name="token" value="{{ token }}"><button class="danger small">Never contact</button></form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

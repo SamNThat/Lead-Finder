@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, score, status %}
+{% block title %}Leads · Lead finder{% endblock %}
+{% block content %}
+{% set groups = {'researched':'ready','drafted':'ready','followup':'ready','new':'new','sent':'contacted','practice':'contacted','queued':'contacted','unsure':'contacted','sending':'contacted','blocked':'blocked','error':'blocked','skipped':'blocked'} %}
+<div class="pagehead">
+  <div><h1>Leads</h1><p class="sub">{{ leads|length }} compan{{ 'ies' if leads|length != 1 else 'y' }} found so far.</p></div>
+  <div class="tools"><a class="btn quiet" href="/export/leads.csv">{{ icon('download') }}Export CSV</a></div>
+</div>
+
+<div class="card">
+  <details {{ 'open' if not leads }}>
+    <summary>Add companies you already know</summary>
+    <form method="post" action="/leads/add" style="margin-top:14px">
+      <input type="hidden" name="token" value="{{ token }}">
+      <label for="websites" style="margin-top:0">Websites, one per line</label>
+      <textarea id="websites" name="websites" rows="3" placeholder="https://example.co.uk"></textarea>
+      <div class="hint">They go to the front of the queue and are checked next.</div>
+      <div class="actions"><button>{{ icon('plus') }}Add</button></div>
+    </form>
+  </details>
+</div>
+
+{% if leads %}
+<div class="tools" style="margin-bottom:12px;justify-content:space-between">
+  <input type="search" id="find" placeholder="Search company, website or note" style="max-width:320px" autocomplete="off">
+  <div class="seg" id="seg">
+    {% for key, label in [('all','All'),('ready','Ready'),('contacted','Contacted'),('new','To check'),('blocked','Blocked')] %}
+    <button type="button" data-g="{{ key }}" class="{{ 'on' if key=='all' }}">{{ label }}</button>{% endfor %}
+  </div>
+</div>
+<div class="card flush"><div class="tablewrap"><table id="leadtable">
+  <thead><tr><th style="width:70px">Score</th><th>Company</th><th>Found by</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for l in leads %}
+  <tr data-g="{{ groups.get(l.status, 'new') }}" data-t="{{ ((l.name or '') ~ ' ' ~ l.domain ~ ' ' ~ (l.notes or ''))|lower }}">
+    <td>{{ score(l.score) }}</td>
+    <td><a href="/leads/{{ l.id }}"><b>{{ l.name or l.domain }}</b></a><span class="sub">{{ l.domain }}</span></td>
+    <td class="small muted">{{ (l.source or 'Added by hand')[:44] }}</td>
+    <td>{{ status(l.status) }}{% if l.error %}<span class="sub">{{ l.error[:90] }}</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<div class="empty" id="nomatch" hidden style="border:0">No companies match.</div></div>
+<script>
+ const rows = [...document.querySelectorAll('#leadtable tbody tr')];
+ let group = 'all';
+ function apply(){
+   const q = document.getElementById('find').value.trim().toLowerCase();
+   let shown = 0;
+   rows.forEach(r => { const ok = (group === 'all' || r.dataset.g === group) && r.dataset.t.includes(q); r.hidden = !ok; shown += ok; });
+   document.getElementById('nomatch').hidden = shown > 0;
+ }
+ document.getElementById('find').addEventListener('input', apply);
+ document.querySelectorAll('#seg button').forEach(b => b.addEventListener('click', () => {
+   document.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b)); group = b.dataset.g; apply();
+ }));
+</script>
+{% else %}
+<div class="empty"><b>No leads yet</b>The app finds companies on its own once your keys are saved. You can also add websites above.</div>
+{% endif %}
+{% endblock %}

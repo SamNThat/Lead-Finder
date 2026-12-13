@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, score %}
+{% block title %}Approvals · Lead finder{% endblock %}
+{% block content %}
+{% set n_follow = drafts|selectattr('status','equalto','followup')|list|length %}
+<div class="pagehead">
+  <div>
+    <h1>Approvals</h1>
+    <p class="sub">{% if drafts %}{{ drafts|length - n_follow }} new email{{ 's' if drafts|length - n_follow != 1 }}{% if n_follow %} and {{ n_follow }} follow-up{{ 's' if n_follow != 1 }}{% endif %}. Nothing is sent until you press the green button.
+      {% else %}Everything the app writes waits here for you.{% endif %}</p>
+  </div>
+</div>
+<div class="banner info" id="more" hidden><div><a href="/approvals">New drafts are ready. Click to show them</a> (save any edits first).</div></div>
+
+{% for l in drafts %}
+{% set is_followup = l.status == 'followup' %}
+<article class="card draft" id="lead-{{ l.id }}">
+  <div class="draft-head">
+    <div>
+      <h2>{{ l.name }} {% if is_followup %}<span class="pill amber" style="vertical-align:2px;margin-left:6px">Follow-up</span>{% endif %}</h2>
+      <div class="meta">
+        <span>To {{ l.email }}</span>
+        <a href="{{ l.website }}" target="_blank" rel="noopener noreferrer">Their website</a>
+        <a href="/leads/{{ l.id }}">Why this score</a>
+      </div>
+    </div>
+    {{ score(l.score) }}
+  </div>
+
+  {% if is_followup and l.first %}
+  <div class="banner warn" style="margin:16px 0 0"><div><b>Check your inbox first.</b> You emailed them on {{ l.first.at[:10] }} ("{{ l.first.subject }}") and no reply has been recorded. If they did answer, press <b>Skip</b> and mark it on the Sent page.</div></div>
+  {% endif %}
+  {% for p in l.problems %}<div class="banner bad" style="margin:16px 0 0"><div>{{ p }}</div></div>{% endfor %}
+
+  {% set a = l.details.analysis %}
+  {% if a and not is_followup %}
+  <div class="why">
+    <b>What the app noticed</b>
+    <div>{{ a.what_they_do }}</div>
+    {% for sig in (a.signals or [])[:2] %}<div>{{ sig.problem }}. <span class="quote">{{ sig.quote }}</span></div>{% endfor %}
+    {% for ai in (a.ai_opportunities or [])[:1] %}<div>{{ ai.automation }}. <span class="quote">{{ ai.quote }}</span></div>{% endfor %}
+    {% if a.idea %}<div class="idea"><strong>Idea to pitch:</strong> {{ a.idea }}</div>{% endif %}
+  </div>
+  {% endif %}
+
+  <form method="post" action="/approvals/{{ l.id }}/approve">
+    <input type="hidden" name="token" value="{{ token }}">
+    <label for="s{{ l.id }}" style="margin-top:18px">Subject</label>
+    <input type="text" id="s{{ l.id }}" name="subject" value="{{ l.subject }}">
+    <label for="b{{ l.id }}">Email <span class="counter" id="c{{ l.id }}"></span></label>
+    <textarea id="b{{ l.id }}" name="body" rows="7" data-grow data-count="c{{ l.id }}">{{ l.body }}</textarea>
+    <div class="hint" style="margin:14px 0 6px">Added automatically. This is how it looks in their inbox.</div>
+    <div class="sigprev">{{ footer_html }}</div>
+    <div class="actions">
+      <button class="go">{{ icon('send') }}{{ 'Send follow-up' if is_followup else 'Approve' }}{{ ' (practice)' if practice else ('' if is_followup else ' and send') }}</button>
+      <button class="quiet" formaction="/approvals/{{ l.id }}/save">Save edits</button>
+      <button class="quiet" formaction="/approvals/{{ l.id }}/rewrite">{{ icon('refresh') }}Rewrite</button>
+      <button class="quiet" formaction="/approvals/{{ l.id }}/skip">Skip</button>
+      <button class="danger grow" formaction="/approvals/{{ l.id }}/never" data-confirm="Never contact {{ l.name }} again?">Never contact</button>
+    </div>
+  </form>
+</article>
+{% else %}
+<div class="empty"><b>Nothing waiting for you</b>New emails and follow-ups appear here on their own. The panel on the left shows what the app is doing right now.</div>
+{% endfor %}
+{% endblock %}

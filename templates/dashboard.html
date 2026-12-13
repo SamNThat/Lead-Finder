@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, score %}
+{% block title %}Today · Lead finder{% endblock %}
+{% block content %}
+{% set emailed = funnel[3][1] %}{% set replied = funnel[4][1] %}
+<div class="pagehead">
+  <div>
+    <h1>{{ greeting }}, {{ name }}</h1>
+    <p class="sub">
+      {% if s.drafts %}{{ s.drafts }} email{{ 's are' if s.drafts != 1 else ' is' }} waiting for your decision.
+      {% elif emailed %}Nothing to approve right now. The app is looking for more companies.
+      {% else %}Your first drafts will appear in Approvals as soon as the app has found and checked some companies.{% endif %}
+    </p>
+  </div>
+  <div class="tools">
+    {% if s.drafts %}<a class="btn" href="{{ url_for('approvals') }}">Review {{ s.drafts }} now {{ icon('arrow') }}</a>{% endif %}
+  </div>
+</div>
+
+{% if not setup_complete %}
+<div class="card">
+  <div class="cardhead"><h2>Finish setting up</h2><a href="{{ url_for('settings') }}" class="small">Open Settings</a></div>
+  <ul class="steps">
+    {% for label, done, why in setup %}
+    <li><span class="tick {{ 'done' if done }}">{% if done %}{{ icon('tick') }}{% endif %}</span>
+      <div><b {% if done %}class="muted" style="font-weight:500"{% endif %}>{{ label }}</b><div class="hint" style="margin-top:0">{{ why }}</div></div></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="grid g4" style="margin-bottom:16px">
+  <a class="card stat" href="{{ url_for('approvals') }}" style="color:inherit;text-decoration:none">
+    <span class="k">Waiting for you</span><span class="v num">{{ s.drafts }}</span>
+    <span class="n">{% if followups_due %}{{ followups_due }} follow-up{{ 's' if followups_due != 1 }} coming up{% else %}to approve{% endif %}</span>
+  </a>
+  <div class="card stat">
+    <span class="k">Sent today</span><span class="v num">{{ s.sent_today }} <small>/ {{ s.cap }}</small></span>
+    <div class="meter"><i style="width:{{ (100 * s.sent_today / s.cap) if s.cap else 0 }}%"></i></div>
+  </div>
+  <a class="card stat" href="{{ url_for('sent') }}" style="color:inherit;text-decoration:none">
+    <span class="k">Replies to read</span><span class="v num">{{ replies }}</span>
+    <span class="n">{% if unsure %}{{ unsure }} to check in your mailbox{% elif emailed %}{{ ((100 * (replied) / emailed) | round | int) }}% reply rate overall{% else %}nothing sent yet{% endif %}</span>
+  </a>
+  <div class="card stat">
+    <span class="k">Claude today</span><span class="v num">${{ s.spend }} <small>/ ${{ '%.2f' % budget }}</small></span>
+    <div class="meter {{ 'warn' if budget and s.spend|float >= 0.8 * budget }}"><i style="width:{{ [100, (100 * s.spend|float / budget) if budget else 0]|min }}%"></i></div>
+  </div>
+</div>
+
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card">
+    <div class="cardhead"><h2>Pipeline</h2><span class="muted">all time</span></div>
+    {% set peak = funnel[0][1] or 1 %}
+    <div style="display:grid;gap:13px">
+      {% for label, n in funnel %}
+      <div class="bar"><span>{{ label }}</span><span class="t"><i style="width:{{ (100 * n / peak) if n else 0 }}%"></i></span><span class="c num">{{ n }}</span></div>
+      {% endfor %}
+    </div>
+    {% if not funnel[0][1] %}<p class="hint" style="margin-top:16px">Nothing here yet. The first search starts on its own once your keys are saved.</p>{% endif %}
+  </div>
+
+  <div class="card">
+    <div class="cardhead"><h2>Find more clients</h2></div>
+    <form method="post" action="/search/now">
+      <input type="hidden" name="token" value="{{ token }}">
+      <label for="sector" style="margin-top:0">What kind of business?</label>
+      <input type="text" id="sector" name="sector" placeholder="e.g. dental practices" maxlength="120" autocomplete="off">
+      <label for="area">Where?</label>
+      <input type="text" id="area" name="area" placeholder="{{ region or 'e.g. Leeds' }}" maxlength="80" autocomplete="off">
+      <div class="chips">
+        {% for idea in ['dental practices','removals companies','driving schools','solicitors','estate agents','architects','vets','garden centres'] %}
+        <button type="button" class="chip" onclick="document.getElementById('sector').value=this.textContent;document.getElementById('sector').focus()">{{ idea }}</button>
+        {% endfor %}
+      </div>
+      <div class="actions"><button>{{ icon('search') }}Search now</button></div>
+    </form>
+    {% if queued %}
+    <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)"><div class="small muted" style="margin-bottom:6px">Waiting to run</div>
+      {% for q in queued %}<div class="small">{{ q.sector }} <span class="faint">· {{ q.area }}</span></div>{% endfor %}</div>
+    {% endif %}
+    <p class="hint" style="margin-top:14px">The app also searches by itself, working round the areas and business types in Settings.</p>
+  </div>
+</div>
+
+<div class="grid g2">
+  <div class="card flush">
+    <div class="cardhead" style="padding:18px 20px 0"><h2>Next up</h2><span class="muted">best checked companies without a draft yet</span></div>
+    {% if top %}
+    <div class="tablewrap"><table>
+      <tbody>{% for l in top %}
+      <tr><td style="width:60px">{{ score(l.score) }}</td>
+        <td><a href="{{ url_for('lead_page', lead_id=l.id) }}"><b>{{ l.name or l.domain }}</b></a>
+          <span class="sub">{{ l.details.analysis.idea if l.details.analysis else l.domain }}</span></td></tr>
+      {% endfor %}</tbody></table></div>
+    {% else %}<div style="padding:8px 20px 24px" class="muted">Nothing is waiting to be drafted.</div>{% endif %}
+  </div>
+
+  <div class="card flush">
+    <div class="cardhead" style="padding:18px 20px 0"><h2>What is working</h2><span class="muted">replies by kind of business</span></div>
+    {% if sources %}
+    <div class="tablewrap"><table>
+      <thead><tr><th>Found by</th><th style="text-align:right">Sent</th><th style="text-align:right">Replied</th><th style="text-align:right">Keen</th></tr></thead>
+      <tbody>{% for r in sources[:6] %}
+      <tr><td>{{ r.source[:46] }}</td><td class="num" style="text-align:right">{{ r.sent }}</td><td class="num" style="text-align:right">{{ r.replied }}</td><td class="num" style="text-align:right"><b>{{ r.interested }}</b></td></tr>
+      {% endfor %}</tbody></table></div>
+    {% else %}<div style="padding:8px 20px 24px" class="muted">This fills in after your first emails go out. It shows which kinds of business actually answer, so you can search for more of them.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

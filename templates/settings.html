@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon %}
+{% block title %}Settings · Lead finder{% endblock %}
+{% macro field(name, label, value, type='text', hint='') %}
+  <label for="{{ name }}">{{ label }}</label><input type="{{ type }}" id="{{ name }}" name="{{ name }}" value="{{ value }}" autocomplete="off">
+  {% if hint %}<div class="hint">{{ hint }}</div>{% endif %}
+{% endmacro %}
+{% block content %}
+<style>
+ .settings{display:grid;grid-template-columns:170px 1fr;gap:32px;align-items:start}
+ .jump{position:sticky;top:24px;display:grid;gap:2px;font-size:13.5px}
+ .jump a{color:var(--muted);padding:6px 10px;border-radius:7px;text-decoration:none} .jump a:hover{background:var(--line);color:var(--text)}
+ section.card{scroll-margin-top:20px}
+ section.card>h2{font-size:16px} section.card>.lead{color:var(--muted);margin:2px 0 16px;font-size:13.5px}
+ @media (max-width:900px){.settings{grid-template-columns:1fr}.jump{display:none}}
+</style>
+<div class="pagehead"><div><h1>Settings</h1><p class="sub">Changes apply as soon as you save.</p></div></div>
+
+<div class="settings">
+<nav class="jump" aria-label="Sections">
+  <a href="#connections">Connections</a><a href="#email">Your email</a><a href="#targeting">Who to find</a>
+  <a href="#limits">Limits</a><a href="#followups">Follow-ups</a><a href="#about">About you</a><a href="#safety">Safety</a>
+</nav>
+<div>
+<form method="post" action="/settings">
+  <input type="hidden" name="token" value="{{ token }}">
+
+  <section class="card" id="connections"><h2>Connections</h2><p class="lead">The two keys the app needs to work. They are stored only on this computer.</p>
+    {{ field('anthropic_key', 'Claude API key', '', 'password', 'Saved. Leave blank to keep it.' if saved.anthropic_key else 'From platform.claude.com') }}
+    {{ field('ch_key', 'Companies House key', '', 'password', 'Saved. Leave blank to keep it.' if saved.ch_key else 'Free, from developer.company-information.service.gov.uk. Choose a REST key.') }}
+  </section>
+
+  <section class="card" id="email"><h2>Your business email</h2><p class="lead">Used to send, and (read-only) to notice replies and bounces.</p>
+    {{ field('from_email', 'Email address', v.from_email) }}
+    {{ field('smtp_password', 'App password', '', 'password', 'Saved. Leave blank to keep it.' if saved.smtp_password else 'For Google: exactly 16 lowercase letters from myaccount.google.com/apppasswords. Your normal password will not work.') }}
+    <label class="check"><input type="checkbox" name="practice" value="1" {{ 'checked' if practice }}>
+      <span>Practice mode<span class="hint" style="display:block;margin-top:2px">Nothing is really sent. Switch it off when you are happy with the drafts.</span></span></label>
+    <details style="margin-top:18px"><summary>Not using Google?</summary>
+      <div class="row" style="margin-top:12px">
+        <div>{{ field('smtp_host', 'SMTP server', v.smtp_host) }}</div><div>{{ field('smtp_port', 'Port', v.smtp_port) }}</div>
+      </div>
+      {{ field('smtp_user', 'SMTP username', v.smtp_user, 'text', 'Leave blank to use your email address.') }}
+      {{ field('imap_host', 'Inbox (IMAP) server', v.imap_host, 'text', 'Used to spot replies. Guessed from the SMTP server if blank.') }}
+    </details>
+    {% if inbox.error %}<div class="banner bad" style="margin:16px 0 0"><div>Inbox check failed: {{ inbox.error }}</div></div>
+    {% elif inbox.at %}<p class="hint" style="margin-top:14px">Inbox last checked at {{ inbox.at[11:16] }} UTC.</p>{% endif %}
+  </section>
+
+  <section class="card" id="targeting"><h2>Who to find</h2><p class="lead">The app works round these, one search at a time. More areas and business types means more potential clients.</p>
+    {{ field('region', 'Region', v.region, 'text', 'Added to every area when searching. For example: Greater Manchester, UK') }}
+    <div class="row">
+      <div><label for="areas">Areas to search</label><textarea id="areas" name="areas" rows="8">{{ v.areas }}</textarea><div class="hint">One per line.</div></div>
+      <div><label for="sectors">Types of business to search</label><textarea id="sectors" name="sectors" rows="8">{{ v.sectors }}</textarea><div class="hint">One per line. Every third search is an open one that tries other kinds of business.</div></div>
+    </div>
+    <label for="excluded_types">Types of business to leave out</label><textarea id="excluded_types" name="excluded_types" rows="2">{{ v.excluded_types }}</textarea>
+    <label for="excluded_domains">Websites never to contact</label><textarea id="excluded_domains" name="excluded_domains" rows="3">{{ v.excluded_domains }}</textarea>
+    <div class="hint">Your employer, its clients and competitors.</div>
+  </section>
+
+  <section class="card" id="limits"><h2>Limits</h2><p class="lead">Keep these low at first, especially on a new email address.</p>
+    <div class="row">
+      <div>{{ field('daily_cap', 'Emails to send per day', v.daily_cap, 'text', 'Never more than 30. Start with 5 on a new address.') }}</div>
+      <div>{{ field('target_drafts', 'Drafts to keep waiting', v.target_drafts) }}</div>
+      <div>{{ field('research_limit', 'Companies to check per day', v.research_limit) }}</div>
+      <div>{{ field('budget_usd', 'Claude budget per day (US $)', v.budget_usd) }}</div>
+    </div>
+    {{ field('min_score', 'Only draft for companies scoring at least', v.min_score, 'text', 'Out of 100. Lower it to see more drafts, raise it to see only the best.') }}
+  </section>
+
+  <section class="card" id="followups"><h2>Follow-ups</h2><p class="lead">Most replies come from the second email. The app writes one short nudge to companies that have not answered. It never sends it without you.</p>
+    <label class="check" style="margin-top:0"><input type="checkbox" name="follow_ups" value="1" {{ 'checked' if follow_ups }}><span>Write follow-ups for companies that have not replied</span></label>
+    {{ field('follow_up_days', 'Wait this many days first', v.follow_up_days, 'text', 'Between 2 and 30. One follow-up per company, ever.') }}
+  </section>
+
+  <section class="card" id="about"><h2>About you</h2><p class="lead">The only facts the emails are allowed to use. Edit this to change how they sound.</p>
+    <textarea name="about_me" rows="12" aria-label="About you">{{ v.about_me }}</textarea>
+  </section>
+
+  <div class="actions" style="margin:0 0 28px"><button class="go">{{ icon('tick') }}Save settings</button></div>
+</form>
+
+<section class="card" id="safety"><h2>Safety</h2><p class="lead">Check your email works, and keep a list of people never to contact.</p>
+  <form method="post" action="/settings/test-email"><input type="hidden" name="token" value="{{ token }}"><button class="quiet">{{ icon('send') }}Send a test to myself</button></form>
+  <h3 style="margin:26px 0 8px">Do-not-contact list</h3>
+  <form method="post" action="/do-not-contact" class="tools"><input type="hidden" name="token" value="{{ token }}"><input type="text" name="value" placeholder="Email address or website" style="max-width:340px"><button class="quiet">Add</button></form>
+  {% if blocked %}<div class="tablewrap" style="margin-top:14px"><table>
+    {% for r in blocked %}<tr><td>{{ r.value }}</td><td class="muted small">{{ r.reason }}</td><td class="muted small nowrap">{{ r.at[:10] }}</td></tr>{% endfor %}
+  </table></div>{% else %}<p class="hint" style="margin-top:12px">Nobody yet. Anyone who says no is added automatically.</p>{% endif %}
+</section>
+<p class="hint">Your history and keys are saved on this computer in {{ data_dir }}. Do not share that folder.</p>
+</div>
+</div>
+{% endblock %}

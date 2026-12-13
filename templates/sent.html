@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, outcome %}
+{% block title %}Sent · Lead finder{% endblock %}
+{% block content %}
+{% set emailed = stages[0][1] %}{% set replied = stages[1][1] %}
+<div class="pagehead">
+  <div><h1>Sent</h1>
+    <p class="sub">
+      {% if inbox.error %}<span style="color:var(--red)">Could not read your inbox: {{ inbox.error }}</span>
+      {% elif inbox.at %}Inbox checked at {{ inbox.at[11:16] }} UTC. Replies and bounces are picked up automatically.
+      {% elif can_read_inbox %}Your inbox is checked every ten minutes for replies and bounces.
+      {% else %}Mark replies by hand, or add your email details in Settings so the app can spot them for you.{% endif %}
+    </p></div>
+  <div class="tools">
+    {% if can_read_inbox %}<form method="post" action="/inbox/check"><input type="hidden" name="token" value="{{ token }}"><button class="quiet">{{ icon('refresh') }}Check inbox now</button></form>{% endif %}
+    <a class="btn quiet" href="/export/sent.csv">{{ icon('download') }}Export CSV</a>
+  </div>
+</div>
+
+<div class="grid g4" style="margin-bottom:16px">
+  {% for label, n in stages if label in ('Emailed','Replied','Interested','Won') %}
+  <div class="card stat"><span class="k">{{ label }}</span><span class="v num">{{ n }}</span>
+    <span class="n">{% if label == 'Replied' and emailed %}{{ (100 * n / emailed) | round | int }}% of emailed{% elif label == 'Interested' and replied %}{{ (100 * n / replied) | round | int }}% of replies{% else %}&nbsp;{% endif %}</span></div>
+  {% endfor %}
+</div>
+
+{% if queued %}<div class="card"><h2>Waiting to send</h2><p class="hint" style="margin-bottom:10px">Over today's limit. They go out on the next day the app is open.</p>
+  <table>{% for l in queued %}<tr><td>{{ l.name }}<span class="sub">{{ l.email }}</span></td><td style="text-align:right"><form method="post" action="/sent/{{ l.id }}/back"><input type="hidden" name="token" value="{{ token }}"><button class="quiet small">Move back to Approvals</button></form></td></tr>{% endfor %}</table></div>{% endif %}
+{% if unsure %}<div class="card"><h2>Did these go?</h2><p class="hint" style="margin-bottom:10px">The app lost contact with your email provider part-way through and cannot tell. Look in your mailbox's Sent folder, then tell it what you find.</p>
+  <table>{% for l in unsure %}<tr><td>{{ l.name }}<span class="sub">{{ l.email }}</span></td><td style="text-align:right;white-space:nowrap">
+    <form class="inline" method="post" action="/sent/{{ l.id }}/was_sent"><input type="hidden" name="token" value="{{ token }}"><button class="quiet small">It was sent</button></form>
+    <form class="inline" method="post" action="/sent/{{ l.id }}/not_sent"><input type="hidden" name="token" value="{{ token }}"><button class="quiet small">It was not sent</button></form></td></tr>{% endfor %}</table></div>{% endif %}
+
+{% if history %}
+<div class="card flush"><div class="tablewrap"><table>
+  <thead><tr><th>Date</th><th>Company</th><th>Status</th><th style="text-align:right">Update</th></tr></thead>
+  <tbody>
+  {% for r in history %}
+  <tr class="{{ 'hot' if r.outcome == 'replied' }}">
+    <td class="muted nowrap">{{ r.at[:10] }}</td>
+    <td><a href="/leads/{{ r.lead_id }}"><b>{{ r.name }}</b></a>{% if r.kind == 'followup' %} <span class="pill grey" style="margin-left:4px">Follow-up</span>{% endif %}
+      <span class="sub">{{ r.email }}{{ ' · not certain it went' if r.state != 'sent' }}</span>
+      <details style="margin-top:6px"><summary class="small">{{ r.subject }}</summary><pre class="sig" style="color:var(--muted)">{{ r.body }}</pre></details></td>
+    <td>{{ outcome(r.outcome) }}</td>
+    <td style="text-align:right;white-space:nowrap">
+      {% if r.outcome in (none, 'replied') %}
+        <form class="inline" method="post" action="/sent/{{ r.id }}/interested"><input type="hidden" name="token" value="{{ token }}"><button class="quiet small">Interested</button></form>
+        <form class="inline" method="post" action="/sent/{{ r.id }}/said_no"><input type="hidden" name="token" value="{{ token }}"><button class="quiet small">Said no</button></form>
+        {% if r.can_follow_up %}<form class="inline" method="post" action="/sent/{{ r.id }}/followup"><input type="hidden" name="token" value="{{ token }}"><button class="quiet small">Follow up</button></form>{% endif %}
+      {% elif r.outcome == 'interested' %}
+        <form class="inline" method="post" action="/sent/{{ r.id }}/won"><input type="hidden" name="token" value="{{ token }}"><button class="go small">Mark as won</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div></div>
+{% else %}
+<div class="empty"><b>Nothing sent yet</b>Approved emails appear here, along with any replies.</div>
+{% endif %}
+
+{% if practised %}<div class="card" style="margin-top:16px"><h2>Practice emails</h2><p class="hint" style="margin-bottom:10px">These were not really sent.</p>
+  <table>{% for l in practised %}<tr><td>{{ l.name }}<span class="sub">{{ l.email }}</span>
+    <details style="margin-top:6px"><summary class="small">{{ l.subject }}</summary><pre class="sig" style="color:var(--muted)">{{ l.body }}
+
+{{ footer }}</pre></details></td>
+    <td style="text-align:right"><form method="post" action="/sent/{{ l.id }}/back"><input type="hidden" name="token" value="{{ token }}"><button class="quiet small">Move back to Approvals</button></form></td></tr>{% endfor %}</table></div>{% endif %}
+{% endblock %}

@@ -1,0 +1,22 @@
+{# Small shared pieces, so every page says "score" and "status" the same way. #}
+{% macro icon(name) %}<svg class="ic" aria-hidden="true"><use href="#i-{{ name }}"/></svg>{% endmacro %}
+
+{% macro score(value) %}
+  {% if value is none %}<span class="score none">–</span>
+  {% else %}<span class="score {{ 'hi' if value >= 70 else ('mid' if value >= 50 else 'lo') }}">{{ value }}</span>{% endif %}
+{% endmacro %}
+
+{% macro status(name) %}
+  {% set labels = {'new':'Waiting to be checked','researched':'Checked','drafted':'Draft ready','followup':'Follow-up ready',
+     'blocked':'Cannot email','error':'Could not check','practice':'Practice sent','queued':'Queued to send',
+     'unsure':'Check your mailbox','sent':'Emailed','skipped':'Skipped','sending':'Sending'} %}
+  {% set tones = {'researched':'blue','drafted':'green','followup':'green','blocked':'red','error':'red','queued':'amber',
+     'unsure':'amber','sending':'amber','sent':'blue'} %}
+  <span class="pill {{ tones.get(name, 'grey') }}">{{ labels.get(name, name) }}</span>
+{% endmacro %}
+
+{% macro outcome(name) %}
+  {% set labels = {'replied':'Replied','interested':'Interested','won':'Won','said_no':'Said no','bounced':'Bounced'} %}
+  {% set tones = {'replied':'amber','interested':'green','won':'green','said_no':'grey','bounced':'red'} %}
+  {% if name %}<span class="pill {{ tones.get(name, 'grey') }}">{{ labels.get(name, name) }}</span>{% else %}<span class="pill grey">No reply yet</span>{% endif %}
+{% endmacro %}
